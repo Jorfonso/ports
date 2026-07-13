@@ -1,0 +1,4 @@
+# Working extraction / decompilation artifacts (regenerable)
+work/
+cfr.jar
+originals/*.jar

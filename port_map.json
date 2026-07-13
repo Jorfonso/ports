@@ -1,0 +1,140 @@
+{
+  "_meta": {
+    "description": "Old->new symbol mapping for porting CooParticlesAPI + UsefulMagic from Minecraft 1.21.1 to 1.21.11 (Fabric). Format follows the Tellus port_map.json convention: entries carry old symbol, new symbol, kind, confidence, and whether the change is mechanically applicable (rename) or requires source-level restructuring.",
+    "source_version": "1.21.1",
+    "target_version": "1.21.11",
+    "mappings_namespace": "mojang (mojmap)",
+    "generated": "2026-07-13",
+    "confidence_legend": {
+      "high": "well-known documented MC change",
+      "medium": "confident it changed by 1.21.11; exact version/descriptor not yet verified against 1.21.11 mappings (egress-blocked in this session)",
+      "verify": "must be checked against real 1.21.11 mappings before applying"
+    },
+    "applicability_legend": {
+      "rename": "pure symbol substitution; cpool.py-safe",
+      "signature": "parameter/return-type change; needs call-site edits",
+      "redesign": "removed API replaced by a different paradigm; needs re-authored source"
+    }
+  },
+
+  "usefulmagic": {
+    "classes": [
+      {
+        "old": "net.minecraft.world.InteractionResultHolder",
+        "new": "net.minecraft.world.InteractionResult",
+        "kind": "class",
+        "confidence": "high",
+        "applicability": "redesign",
+        "occurrences": 23,
+        "note": "InteractionResultHolder removed in 1.21.2. Item.use now returns InteractionResult (a sealed hierarchy). Not a rename: return type changes and factory calls must be rewritten."
+      }
+    ],
+    "methods": [
+      {
+        "old": "net.minecraft.world.item.Item#use(Level,Player,InteractionHand) -> InteractionResultHolder<ItemStack>",
+        "new": "net.minecraft.world.item.Item#use(Level,Player,InteractionHand) -> InteractionResult",
+        "kind": "method",
+        "confidence": "high",
+        "applicability": "signature",
+        "occurrences": 23,
+        "callsite_rewrites": {
+          "InteractionResultHolder.success(stack)": "InteractionResult.SUCCESS  (stack no longer carried in the result; set held item separately if needed)",
+          "InteractionResultHolder.fail(stack)": "InteractionResult.FAIL",
+          "InteractionResultHolder.pass(stack)": "InteractionResult.PASS",
+          "InteractionResultHolder.consume(stack)": "InteractionResult.CONSUME",
+          "super.use(world,user,hand)": "returns InteractionResult now"
+        }
+      },
+      {
+        "old": "net.minecraft.world.item.Item#appendHoverText(ItemStack, Item.TooltipContext, List<Component>, TooltipFlag)",
+        "new": "net.minecraft.world.item.Item#appendHoverText(ItemStack, Item.TooltipContext, TooltipDisplay, java.util.function.Consumer<Component>, TooltipFlag)",
+        "kind": "method",
+        "confidence": "medium",
+        "applicability": "signature",
+        "occurrences": 31,
+        "note": "Tooltip API moved to a component/consumer sink by ~1.21.6. Override signature + body (add to consumer instead of List) must change. Exact 1.21.11 descriptor to be verified."
+      }
+    ],
+    "fields": [
+      {
+        "old": "net.minecraft.world.entity.item.FallingBlockEntity#field_7188 (blockState, via @Accessor)",
+        "new": "net.minecraft.world.entity.item.FallingBlockEntity#blockState",
+        "kind": "field-accessor",
+        "confidence": "verify",
+        "applicability": "rename",
+        "occurrences": 1,
+        "note": "FallingBlockEntityAccessor @Accessor. Field likely survives; confirm mapping/namespace alignment (refmap is intermediary, classes are mojmap)."
+      }
+    ]
+  },
+
+  "cooparticlesapi": {
+    "classes": [],
+    "methods": [
+      {
+        "old": "net.minecraft.client.renderer.LevelRenderer#renderLevel(DeltaTracker, boolean, Camera, GameRenderer, LightTexture, Matrix4f, Matrix4f)",
+        "new": "net.minecraft.client.renderer.LevelRenderer#renderLevel(<reworked: GraphicsResourceAllocator/FrameGraph, DeltaTracker, boolean, Camera, GameRenderer, Matrix4f, Matrix4f>)",
+        "kind": "mixin-target",
+        "mixin": "cn.coostack.cooparticlesapi.mixin.WorldRendererMixin",
+        "intermediary_1_21_1": "class_761#method_22710(Lclass_9779;ZLclass_4184;Lclass_757;Lclass_765;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V",
+        "confidence": "high",
+        "applicability": "redesign",
+        "note": "LightTexture param removed, allocator/FrameGraph added after 1.21.1. required:true mixin -> crash if unmatched. Callback params + body need rewrite; new descriptor to verify against 1.21.11."
+      },
+      {
+        "old": "com.mojang.blaze3d.pipeline.RenderTarget#_resize(int,int,boolean)",
+        "new": "com.mojang.blaze3d.pipeline.RenderTarget#resize(int,int) (boolean dropped; method reworked in GPU overhaul)",
+        "kind": "mixin-target",
+        "mixin": "cn.coostack.cooparticlesapi.mixin.MainTargetMixin",
+        "intermediary_1_21_1": "class_276#method_22596(IIZ)V",
+        "confidence": "medium",
+        "applicability": "redesign",
+        "note": "Trailing boolean removed; injection point + callback signature must change. Verify method still exists in 1.21.11."
+      },
+      {
+        "old": "com.mojang.blaze3d.pipeline.RenderTarget#frameBufferId (int field)",
+        "new": "<no direct equivalent> — RenderTarget now exposes GpuTexture/GpuTextureView (colorTexture/depthTexture) object model",
+        "kind": "field",
+        "used_by": ["cn.coostack.cooparticlesapi.renderer.shader.glsl.MinecraftHookFrameBuffer", "cn.coostack.cooparticlesapi.mixin.MainTargetMixin"],
+        "confidence": "high",
+        "applicability": "redesign",
+        "note": "blaze3d GPU overhaul (1.21.5/1.21.6) removed the raw GL FBO int. The custom framebuffer hook (bloom/ping-pong) must be re-authored against the new GpuTexture API. This is the single biggest CooParticlesAPI blocker."
+      },
+      {
+        "old": "net.minecraft.client.Camera#setup(BlockGetter, Entity, boolean, boolean, float)",
+        "new": "net.minecraft.client.Camera#setup(...) — verify",
+        "kind": "mixin-target",
+        "mixin": "cn.coostack.cooparticlesapi.mixin.CooParticleCameraMixin",
+        "intermediary_1_21_1": "class_4184#method_19321(Lclass_1922;Lclass_1297;ZZF)V",
+        "confidence": "verify",
+        "applicability": "signature"
+      },
+      {
+        "old": "net.minecraft.client.particle.ParticleEngine#tick() / clearParticles()",
+        "new": "same names — verify descriptors",
+        "kind": "mixin-target",
+        "mixin": "cn.coostack.cooparticlesapi.mixin.ParticleEngineMixin",
+        "intermediary_1_21_1": "class_702#method_3057()V , class_702#method_48015()V",
+        "confidence": "verify",
+        "applicability": "signature"
+      }
+    ],
+    "fields": [
+      {
+        "old": "ParticleEngine internal maps/queues via @Accessor: field_3830 (particles Map), field_3836 (particlesToAdd Queue), field_29072 (trackedParticleCounts Object2IntOpenHashMap), field_3837 (trackingEmitters Queue)",
+        "new": "verify field names/existence in 1.21.11 + namespace alignment",
+        "kind": "field-accessor",
+        "mixin": "cn.coostack.cooparticlesapi.mixin.ParticleEngineAccessor",
+        "confidence": "verify",
+        "applicability": "signature"
+      }
+    ],
+    "stable_low_risk": [
+      "net.minecraft.network.protocol.common.custom.CustomPacketPayload (+ .Type, .codec) — unchanged since 1.20.5",
+      "net.minecraft.network.codec.StreamCodec / StreamDecoder / StreamEncoder — stable",
+      "net.minecraft.network.RegistryFriendlyByteBuf / FriendlyByteBuf — stable",
+      "net.minecraft.core.particles.ParticleTypes.STREAM_CODEC — stable",
+      "org.lwjgl.opengl.GL33 custom shader pipeline — version-independent"
+    ]
+  }
+}
