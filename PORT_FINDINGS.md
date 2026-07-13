@@ -119,3 +119,59 @@ not bytecode surgery.
 This is exactly the stop condition in the task brief ("a clean recompile isn't
 feasible and full bytecode rewriting is the only path"), so I paused here for a
 decision rather than shipping a jar that cannot load.
+
+## 8. Upstream check (2026-07-13) — no official 1.21.11 build exists
+
+Verified via web search (Modrinth/CurseForge/GitHub; direct API/page fetches were
+egress-blocked, results are from search snippets):
+
+- **UsefulMagic** latest = **2.1.0** (Modrinth) / 2.0.0 (CurseForge, 2025-08-18) —
+  **Minecraft 1.21.1 only**, Fabric + NeoForge.
+- **CooParticlesAPI** latest = **1.9.2** (2025-05-23) / 2.0.0 — **Minecraft 1.21.1
+  only**, Fabric + NeoForge.
+- CooStack's GitHub carries **`MultiLoader-Template-Kotlin-1.21.1`** → both mods are
+  **open-source Architectury multiloader Kotlin** projects pinned to 1.21.1. This
+  explains the Mojang mappings (NeoForge-native, shared across the multiloader build).
+- No 1.21.11 branch/tag/release found.
+
+Sources:
+- https://modrinth.com/mod/usefulmagic  ·  https://modrinth.com/mod/usefulmagic/version/2.1.0
+- https://modrinth.com/mod/cooparticlesapi  ·  https://modrinth.com/mod/cooparticlesapi/version/uUIT0fSX
+- https://www.curseforge.com/minecraft/mc-mods/usefulmagic/files/all
+- https://github.com/CooStack
+
+## 9. Recommended path — build from source, not bytecode
+
+Because these are **open-source multiloader Kotlin** mods, the professional route is
+to port the **Gradle source project**, not to hack the compiled mojmap jars:
+
+1. Clone `CooStack/CooParticlesAPI` and `CooStack/UsefulMagic` (+ their
+   `MultiLoader-Template-Kotlin-1.21.1`).
+2. Bump the multiloader template to **1.21.11**: Minecraft, Fabric Loader, Fabric
+   API, Fabric Language Kotlin, NeoForge, Yarn/Mojmap mappings, Loom/Architectury,
+   Parchment (if used), and `gradle.properties` version props.
+3. Apply the source fixes catalogued in `port_map.json`:
+   - **UsefulMagic (23 files):** `Item.use(...)` → return `InteractionResult`
+     (drop `InteractionResultHolder`; `.success/fail/pass(stack)` →
+     `InteractionResult.SUCCESS/FAIL/PASS`).
+   - **UsefulMagic (31 files):** update `appendHoverText(...)` override to the
+     current tooltip signature (component/consumer sink + `TooltipDisplay`).
+   - **CooParticlesAPI:** re-author the framebuffer hook
+     (`MinecraftHookFrameBuffer`, `MainTargetMixin`) against the new
+     `RenderTarget`/`GpuTexture` model (no raw `frameBufferId`); fix
+     `WorldRendererMixin` / `CooParticleCameraMixin` / `ParticleEngineMixin`
+     injection points and callback signatures to the 1.21.11 targets.
+   - Networking/codec: expected to compile unchanged (stable since 1.20.5).
+4. `./gradlew build` for each loader; the compiler surfaces the remaining
+   `verify`-tagged drifts to spot-fix.
+5. Test load on 1.21.11; verify custom-packet particle sync (join a world, trigger a
+   wand circle, confirm no packet/codec crash and particles render past the
+   16384 cap).
+
+Effort estimate: CooParticlesAPI's render/framebuffer redesign is the hard part
+(several focused hours by someone fluent in the new blaze3d GPU pipeline);
+UsefulMagic is mechanical but broad (~50 files) and mostly compiler-guided.
+
+Note: this build cannot be executed in the current sandbox (Mojang/Fabric/NeoForge
+maven + github.com are egress-blocked, and Minecraft can't be launched here). It
+needs either those hosts allowlisted in a session, or a normal dev machine.
